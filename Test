@@ -1,0 +1,59 @@
+
+import cv2
+import numpy as np
+from tensorflow.keras.models import load_model
+
+
+def preprocess_image(image, target_size=(256, 256)):
+    resized_image = cv2.resize(image, target_size)
+    normalized_image = resized_image / 255.0
+
+    return normalized_image
+
+
+model = load_model('LW-AerialSegNet_model.h5')
+
+
+class_colors = {
+    0: [255, 0, 0],
+    1: [0, 0, 0],
+    2: [0, 255, 0]
+}
+
+
+def segment_image(image, model):
+    preprocessed_image = preprocess_image(image)
+
+    segmented_image = model.predict(
+        np.expand_dims(preprocessed_image, axis=0)
+    )[0]
+
+    segmented_image = np.argmax(segmented_image, axis=-1)
+
+    resized_segmented_image = cv2.resize(
+        segmented_image.astype(np.uint8),
+        (image.shape[1], image.shape[0]),
+        interpolation=cv2.INTER_NEAREST
+    )
+
+    colored_mask = np.zeros_like(image)
+
+    for class_id, color in class_colors.items():
+        colored_mask[resized_segmented_image == class_id] = color
+
+    return colored_mask
+
+
+image = cv2.imread(r'path')
+
+segmented_image = segment_image(image, model)
+
+
+cv2.namedWindow('Input Image', cv2.WINDOW_NORMAL)
+cv2.imshow('Input Image', image)
+
+cv2.namedWindow('Segmented Image', cv2.WINDOW_NORMAL)
+cv2.imshow('Segmented Image', segmented_image)
+
+cv2.waitKey(0)
+cv2.destroyAllWindows()
