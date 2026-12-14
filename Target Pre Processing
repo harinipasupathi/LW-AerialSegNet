@@ -1,0 +1,179 @@
+##One hot encoding##
+
+import os
+import cv2
+import numpy as np
+
+def load_data(train_image_dir, val_image_dir, train_mask_dir, val_mask_dir, image_size=(256, 256)):
+    train_images = []
+    val_images = []
+    train_masks = []
+    val_masks = []
+
+    for image_file in os.listdir(train_image_dir):
+        image_path = os.path.join(train_image_dir, image_file)
+        mask_path = os.path.join(train_mask_dir, image_file.replace('.JPG', '_mask.JPG'))
+
+        image = cv2.imread(image_path)
+        image = cv2.resize(image, image_size)
+        image = image / 255.0
+        train_images.append(image)
+
+        mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+        mask = cv2.resize(mask, image_size)
+        mask = mask / 255.0
+        mask = np.expand_dims(mask, axis=-1)
+        train_masks.append(mask)
+
+    for image_file in os.listdir(val_image_dir):
+        image_path = os.path.join(val_image_dir, image_file)
+        mask_path = os.path.join(val_mask_dir, image_file.replace('.JPG', '_mask.JPG'))
+
+        image = cv2.imread(image_path)
+        image = cv2.resize(image, image_size)
+        image = image / 255.0
+        val_images.append(image)
+
+        mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+        mask = cv2.resize(mask, image_size)
+        mask = mask / 255.0
+        mask = np.expand_dims(mask, axis=-1)
+        val_masks.append(mask)
+
+    return (
+        np.array(train_images),
+        np.array(val_images),
+        np.array(train_masks),
+        np.array(val_masks)
+    )
+
+
+train_image_dir = r"path"
+val_image_dir = r"path"
+train_mask_dir = r"path"
+val_mask_dir = r"path"
+
+train_images, val_images, train_masks, val_masks = load_data(
+    train_image_dir,
+    val_image_dir,
+    train_mask_dir,
+    val_mask_dir
+)
+
+print("Training images shape:", train_images.shape)
+print("Validation images shape:", val_images.shape)
+print("Training masks shape:", train_masks.shape)
+print("Validation masks shape:", val_masks.shape)
+
+##Segmented Mask##
+
+
+import os
+import cv2
+import numpy as np
+
+def segment_images(input_folder, output_folder):
+    try:
+        if not os.path.exists(output_folder):
+            os.makedirs(output_folder)
+
+        lower_green = np.array([30, 50, 50])
+        upper_green = np.array([90, 255, 255])
+
+        lower_gray = np.array([0, 0, 100])
+        upper_gray = np.array([179, 50, 150])
+
+        lower_blue = np.array([90, 50, 50])
+        upper_blue = np.array([120, 255, 255])
+
+        lower_white = np.array([0, 0, 150])
+        upper_white = np.array([179, 50, 255])
+
+        lower_brown = np.array([5, 50, 50])
+        upper_brown = np.array([30, 255, 255])
+
+        for filename in os.listdir(input_folder):
+            if filename.lower().endswith((".jpg", ".jpeg", ".png")):
+
+                input_path = os.path.join(input_folder, filename)
+                output_path = os.path.join(output_folder, filename)
+
+                image = cv2.imread(input_path)
+
+                hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+
+                mask_vegetation = cv2.inRange(hsv, lower_green, upper_green)
+                mask_roads = cv2.inRange(hsv, lower_gray, upper_gray)
+
+                mask_blue_buildings = cv2.inRange(hsv, lower_blue, upper_blue)
+                mask_white_buildings = cv2.inRange(hsv, lower_white, upper_white)
+                mask_brown_buildings = cv2.inRange(hsv, lower_brown, upper_brown)
+
+                mask_buildings = cv2.bitwise_or(
+                    mask_blue_buildings,
+                    mask_white_buildings
+                )
+
+                mask_buildings = cv2.bitwise_or(
+                    mask_buildings,
+                    mask_brown_buildings
+                )
+
+                kernel = np.ones((5, 5), np.uint8)
+
+                mask_vegetation = cv2.morphologyEx(
+                    mask_vegetation,
+                    cv2.MORPH_OPEN,
+                    kernel
+                )
+
+                mask_vegetation = cv2.morphologyEx(
+                    mask_vegetation,
+                    cv2.MORPH_CLOSE,
+                    kernel
+                )
+
+                mask_roads = cv2.morphologyEx(
+                    mask_roads,
+                    cv2.MORPH_OPEN,
+                    kernel
+                )
+
+                mask_roads = cv2.morphologyEx(
+                    mask_roads,
+                    cv2.MORPH_CLOSE,
+                    kernel
+                )
+
+                mask_buildings = cv2.morphologyEx(
+                    mask_buildings,
+                    cv2.MORPH_OPEN,
+                    kernel
+                )
+
+                mask_buildings = cv2.morphologyEx(
+                    mask_buildings,
+                    cv2.MORPH_CLOSE,
+                    kernel
+                )
+
+                segmented_image = np.zeros_like(image, dtype=np.uint8)
+
+                segmented_image[mask_vegetation > 0] = [0, 255, 0]
+                segmented_image[mask_roads > 0] = [0, 0, 0]
+                segmented_image[mask_buildings > 0] = [255, 0, 0]
+
+                cv2.imwrite(output_path, segmented_image)
+
+                print(f"Image '{filename}' segmented and saved to {output_path}")
+
+        print("All images segmented successfully!")
+
+    except Exception as e:
+        print(f"Error: {e}")
+
+
+input_folder_path = r"path"
+output_folder_path = r"path"
+
+segment_images(input_folder_path, output_folder_path)
